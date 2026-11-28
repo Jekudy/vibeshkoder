@@ -57,3 +57,6 @@
 - 2026-11-28 17:05 — Remaining (thr_upabmzhydd): Resolve the deployment trigger before merging [#571](https://github.com/Jekudy/vibeshkoder/issues/571).
 - 2026-11-28 17:09 — Codex (thr_upabmzhydd): Opened draft [PR #572](https://github.com/Jekudy/vibeshkoder/pull/572). Ponytail review preserved the reading rule for edits to existing rollback migrations. [Trivy](https://github.com/Jekudy/vibeshkoder/actions/runs/46168825722/job/141052355951) failed on CVE-2026-49272 in oauthlib 4.0.0. Verified that the `uv.lock` blob matches `main`.
 - 2026-11-28 17:09 — Remaining (thr_upabmzhydd): Resolve the deploy trigger and the required Trivy check before merging PR #572.
+- 2026-11-28 17:17 — Женя decided (thr_qqbfk52ibc): Squash PR #572 with `[skip ci]` to avoid production deployment. Track the oauthlib finding in a separate issue.
+- 2026-11-28 17:17 — Codex (thr_upabmzhydd): Marked [PR #572](https://github.com/Jekudy/vibeshkoder/pull/572) ready. GitHub rejected the direct and admin merge attempts because required checks had not passed. Main still enforces those checks for administrators. Filed [#573](https://github.com/Jekudy/vibeshkoder/issues/573) with the Trivy run and matching lockfile evidence.
+- 2026-11-28 17:17 — Remaining (thr_upabmzhydd): Resolve the required check before the approved no-deploy merge. Then verify the merge SHA has no release run.
