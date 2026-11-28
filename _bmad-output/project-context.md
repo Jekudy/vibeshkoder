@@ -3,7 +3,7 @@
 ## Project
 
 Vibe Gatekeeper is an established Python 3.12 Telegram and web application. GitHub is
-the source of truth for code and deployment. Read `AGENTS.md`, `CLAUDE.md`, `README.md`,
+the source of truth for code and deployment. Read `AGENTS.md`, `README.md`,
 `SPEC.md`, and the relevant documents under `docs/` before proposing implementation.
 
 ## Mandatory GitHub Issue Contract

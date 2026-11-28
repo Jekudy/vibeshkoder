@@ -66,15 +66,8 @@ is_allowed_path() {
   # post-rollout verification matrices. Same rationale as PHASEn_PLAN.md.
   [[ "$path" =~ ^docs/memory-system/PHASE[0-9]+_ROLLOUT\.md$ ]] && return 0
 
-  # Project-root CLAUDE.md and the IMPLEMENTATION_STATUS tracker quote the
-  # canonical privacy-invariant literals in per-phase closure entries.
-  # Both files are append-only narrative; baseline-diff caught new lines
-  # historically but rebase fragility makes that unreliable.
-  [[ "$path" == "CLAUDE.md" ]] && return 0
+  # Phase closure and review records quote the privacy-invariant literals.
   [[ "$path" == "docs/memory-system/IMPLEMENTATION_STATUS.md" ]] && return 0
-  # .par-evidence.json — project PAR/FHR audit record; closure entries quote
-  # the canonical privacy literals when recording review findings (same rationale
-  # as CLAUDE.md / IMPLEMENTATION_STATUS.md above).
   [[ "$path" == ".par-evidence.json" ]] && return 0
 
   # Phase 7 digest modules + tests reference the canonical

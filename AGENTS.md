@@ -67,3 +67,22 @@ Vibe Gatekeeper is a Telegram + web gatekeeping system for managing community ap
   previous `sha-` tag in `/srv/shkoder/.env` (see `docs/runbook.md` "Rollback
   Procedure"); starting the legacy stack would run a second consumer/database
   against diverged production data.
+
+## Memory System
+
+Read these documents before changing files in `bot/db/` or `bot/services/`, editing
+`bot/handlers/chat_messages.py`, or adding a migration under `alembic/versions/`.
+
+- [AUTHORIZED_SCOPE.md](docs/memory-system/AUTHORIZED_SCOPE.md) — bootstrap scope and privacy rules.
+- [HANDOFF.md](docs/memory-system/HANDOFF.md) — architecture and governance, ingestion, search, and Q&A contracts.
+- [IMPLEMENTATION_STATUS.md](docs/memory-system/IMPLEMENTATION_STATUS.md) — ticket status and merge evidence.
+- [ROADMAP.md](docs/memory-system/ROADMAP.md) — phases and their gates.
+- [DEV_SETUP.md](docs/memory-system/DEV_SETUP.md) — isolated testing and approval for live chat tests.
+- [telegram-desktop-export-schema.md](docs/memory-system/telegram-desktop-export-schema.md) — export format and fixtures. Also read before editing `tests/fixtures/td_export/`.
+- [import-edit-history.md](docs/memory-system/import-edit-history.md) — imported edits and overlap with live messages.
+- [import-user-mapping.md](docs/memory-system/import-user-mapping.md) — user identity and attribution during import.
+- [import-dry-run-parser.md](docs/memory-system/import-dry-run-parser.md) — parser and report rules. Also read before running `python -m bot.cli import_dry_run`.
+- [import-reply-resolver.md](docs/memory-system/import-reply-resolver.md) — reply lookup order, chat scope, and query limits.
+- [import-checkpoint.md](docs/memory-system/import-checkpoint.md) — apply checkpoints and safe resume. Also read before editing `bot/cli.py::import_apply`.
+- [import-chunking.md](docs/memory-system/import-chunking.md) — batch size, rate limits, and advisory locks.
+- [import-rollback.md](docs/memory-system/import-rollback.md) — rollback and live row protection. Also read before editing `bot/cli.py::rollback_ingestion_run` or a rollback-related `ingestion_runs` migration.

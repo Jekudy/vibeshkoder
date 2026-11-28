@@ -1,4 +1,4 @@
-<!-- Root: ~/Vibe/CLAUDE.md — ALWAYS read it first for vault-wide rules and structure -->
+<!-- Root: ~/Vibe/AGENTS.md — ALWAYS read it first for vault-wide rules and structure -->
 
 # Onboarding: Memory System Cycle
 
