@@ -48,7 +48,7 @@
 - `docs/memory-system/ROADMAP.md`
 - `docs/memory-system/AUTHORIZED_SCOPE.md`
 - `docs/memory-system/HANDOFF.md` (only structural updates; per-phase notes go to phase-specific PLAN.md)
-- `CLAUDE.md` (root)
+- `AGENTS.md` (root)
 - `bot/__main__.py` (`_ALLOWED_UPDATES` for new Telegram update types — see ROADMAP allowed_updates rollout rule)
 - `pyproject.toml` (new deps must be reviewed by all 3 orchestrators via comment on PR)
 - `.github/workflows/*.yml`
@@ -68,7 +68,7 @@ Before opening **any** new sprint:
 6. Append your sprint to §4 (PR — see §3.4).
 
 ### §3.2 During sprint (heartbeat, every ≤ 30 min)
-1. `git fetch --all --prune`. If `origin/main` advanced, run `git diff main..your_branch -- docs/memory-system/IMPLEMENTATION_STATUS.md docs/memory-system/AUTHORIZED_SCOPE.md CLAUDE.md bot/db/models.py bot/services/forget_cascade.py` — if those files were touched on main since you forked, **rebase immediately** before pushing your next commit.
+1. `git fetch --all --prune`. If `origin/main` advanced, run `git diff main..your_branch -- docs/memory-system/IMPLEMENTATION_STATUS.md docs/memory-system/AUTHORIZED_SCOPE.md AGENTS.md bot/db/models.py bot/services/forget_cascade.py` — if those files were touched on main since you forked, **rebase immediately** before pushing your next commit.
 2. Read `gh issue list --label phase:5 --label phase:9 --label phase:10 --label phase:11 --label phase:12 --state open --limit 30` (use whichever apply to you) for fresh tickets created by humans or other orchestrators.
 3. If you spot another orchestrator's PR touching the SAME file you have open in a local commit — comment on both PRs immediately, do not push, escalate to human.
 

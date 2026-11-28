@@ -90,7 +90,7 @@ After all targeted streams ship: trigger Final Holistic Review for any phase wit
 ## Reading-order companion
 
 When using this orchestrator, also load:
-- repository `AGENTS.md` and `CLAUDE.md` — PR workflow, no-admin merges, and review gates.
+- repository `AGENTS.md` — GitHub Issue and PR workflow.
 - `~/.claude/rules/codex-routing.md` — why every Codex call goes through `codex:codex-rescue`.
 - `docs/memory-system/HANDOFF.md` §1 invariants (verbatim) — the six rules that shape every decision.
 - `docs/memory-system/PHASE4_PLAN.md` §0 — current Phase 4 implementation state.

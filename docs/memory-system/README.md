@@ -1,4 +1,4 @@
-<!-- Root: ~/Vibe/CLAUDE.md — ALWAYS read it first for vault-wide rules and structure -->
+<!-- Root: ~/Vibe/AGENTS.md — ALWAYS read it first for vault-wide rules and structure -->
 
 # Shkoderbot Memory System — Documentation
 
