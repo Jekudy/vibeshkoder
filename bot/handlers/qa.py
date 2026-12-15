@@ -3,8 +3,9 @@ from __future__ import annotations
 import html
 import logging
 import re
+from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from aiogram import Router
 from aiogram.exceptions import (
@@ -31,6 +32,7 @@ from bot.db.repos.llm_usage_ledger import LedgerRepo
 from bot.db.repos.qa_trace import QaTraceRepo
 from bot.db.repos.semantic_quota import SemanticQuotaRepo
 from bot.db.repos.user import UserRepo
+from bot.handlers import qa_conversation as conversation
 from bot.services.evidence import EvidenceBundle, EvidenceItem
 from bot.services.governance import detect_policy
 from bot.services.llm_gateway import (
@@ -65,7 +67,8 @@ from bot.services.qa_guardrails import (
     contains_secret_like_data,
     limit_answer_text,
 )
-from bot.services.qa_trigger import ShkoderQuestionFilter, TriggeredQuestion
+from bot.services.qa_trigger import TriggeredQuestion
+from bot.services.semantic_index import DEFAULT_VECTOR_CANDIDATE_LIMIT
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +80,7 @@ SEMANTIC_QA_FEATURE_FLAG = "memory.qa.semantic.enabled"
 QA_EVIDENCE_LIMIT = 3
 SEMANTIC_QA_EVIDENCE_LIMIT = 5
 SEMANTIC_SYNTHESIS_PROVIDER = "deepseek"
-SEMANTIC_SYNTHESIS_MODEL = "deepseek-v4-flash"
+SEMANTIC_SYNTHESIS_MODEL = "deepseek-flash"
 
 # The evidence-bearing prompt shipped after the original v1.0.0 cache format.
 # Keep this pin explicit so old ungrounded cache rows can never be reused.
@@ -504,13 +507,14 @@ async def _ordinary_search_result(
     chat_id: int,
     query_redacted: bool,
     exclude_chat_message_id: int,
+    contextual: bool = False,
 ):
     return await run_qa(
         session,
         query=query,
         chat_id=chat_id,
         redact_query_in_audit=query_redacted,
-        limit=SEMANTIC_QA_EVIDENCE_LIMIT,
+        limit=DEFAULT_VECTOR_CANDIDATE_LIMIT if contextual else SEMANTIC_QA_EVIDENCE_LIMIT,
         exclude_chat_message_id=exclude_chat_message_id,
         human_only=True,
     )
@@ -618,7 +622,7 @@ async def _deliver_and_consume_semantic_attempt(
     session: AsyncSession,
     *,
     attempt_id: int,
-    outcome: str,
+    outcome: Literal["answered", "abstained"],
     qa_trace_id: int,
     embedding_llm_call_id: int,
     synthesis_llm_call_id: int | None,
@@ -666,7 +670,7 @@ async def _deliver_and_consume_semantic_attempt(
         await SemanticQuotaRepo.mark_delivery_started(
             session,
             attempt_id=attempt_id,
-            outcome=outcome,  # type: ignore[arg-type]  # handler passes answered/abstained only
+            outcome=outcome,  # handler passes answered/abstained only
             qa_trace_id=qa_trace_id,
             embedding_llm_call_id=embedding_llm_call_id,
             synthesis_llm_call_id=synthesis_llm_call_id,
@@ -712,7 +716,7 @@ async def _deliver_and_consume_semantic_attempt(
             await SemanticQuotaRepo.finalize(
                 session,
                 attempt_id=attempt_id,
-                outcome=outcome,  # type: ignore[arg-type]
+                outcome=outcome,
                 qa_trace_id=qa_trace_id,
                 embedding_llm_call_id=embedding_llm_call_id,
                 synthesis_llm_call_id=synthesis_llm_call_id,
@@ -836,17 +840,30 @@ async def _reply_after_technical_release(
     exclude_chat_message_id: int,
     notice: str,
     required_governed_bundle: EvidenceBundle,
+    contextual: bool = False,
 ) -> None:
     """Best-effort ordinary search after quota was already released durably."""
 
     try:
         ordinary = await _ordinary_search_result(
             session,
+            contextual=contextual,
             query=query,
             chat_id=chat_id,
             query_redacted=query_redacted,
             exclude_chat_message_id=exclude_chat_message_id,
         )
+        if contextual:
+            ordinary = replace(
+                ordinary,
+                bundle=await conversation.prior_sources(
+                    session,
+                    message,
+                    ordinary.bundle,
+                    required_governed_bundle,
+                    limit=SEMANTIC_QA_EVIDENCE_LIMIT,
+                ),
+            )
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.error(
@@ -922,7 +939,7 @@ async def _question_is_governed(
     surviving = await filter_surviving_evidence(
         session,
         question_bundle,
-        max_evidence_items=1,
+        max_evidence_items=len(question_bundle.items),
     )
     return tuple(surviving.evidence_ids) == tuple(question_bundle.evidence_ids)
 
@@ -994,6 +1011,7 @@ async def _semantic_mention_question(
     question_bundle: EvidenceBundle,
     query: str,
     query_redacted: bool,
+    contextual: bool = False,
 ) -> None:
     """Execute the complete admitted semantic Q&A state machine."""
 
@@ -1028,11 +1046,23 @@ async def _semantic_mention_question(
                 return
             ordinary = await _ordinary_search_result(
                 session,
+                contextual=contextual,
                 query=query,
                 chat_id=message.chat.id,
                 query_redacted=query_redacted,
                 exclude_chat_message_id=persisted_chat_message_id,
             )
+            if contextual:
+                ordinary = replace(
+                    ordinary,
+                    bundle=await conversation.prior_sources(
+                        session,
+                        message,
+                        ordinary.bundle,
+                        question_bundle,
+                        limit=SEMANTIC_QA_EVIDENCE_LIMIT,
+                    ),
+                )
             users_by_id, sensitive_author = await _bundle_users(session, ordinary.bundle)
             if sensitive_author:
                 await _reply_to_mention(message, SENSITIVE_QA_REFUSAL)
@@ -1124,8 +1154,22 @@ async def _semantic_mention_question(
                 redact_query_in_audit=query_redacted,
                 attempt_id=quota.attempt_id,
                 qa_trace_id=trace.id,
+                retrieval_limit=DEFAULT_VECTOR_CANDIDATE_LIMIT
+                if contextual
+                else SEMANTIC_QA_EVIDENCE_LIMIT,
                 exclude_chat_message_id=persisted_chat_message_id,
             )
+            if contextual:
+                semantic = replace(
+                    semantic,
+                    bundle=await conversation.prior_sources(
+                        session,
+                        message,
+                        semantic.bundle,
+                        question_bundle,
+                        limit=SEMANTIC_QA_EVIDENCE_LIMIT,
+                    ),
+                )
             # Close the read transaction before acquiring the complete
             # question+evidence fence. Retrieval-derived rows are deliberately
             # persisted only in that next, non-nested phase.
@@ -1181,6 +1225,7 @@ async def _semantic_mention_question(
         await _reply_after_technical_release(
             message,
             session,
+            contextual=contextual,
             query=query,
             chat_id=message.chat.id,
             query_redacted=query_redacted,
@@ -1209,6 +1254,7 @@ async def _semantic_mention_question(
         await _reply_after_technical_release(
             message,
             session,
+            contextual=contextual,
             query=query,
             chat_id=message.chat.id,
             query_redacted=query_redacted,
@@ -1293,6 +1339,7 @@ async def _semantic_mention_question(
         await _reply_after_technical_release(
             message,
             session,
+            contextual=contextual,
             query=query,
             chat_id=message.chat.id,
             query_redacted=query_redacted,
@@ -1311,7 +1358,7 @@ async def _semantic_mention_question(
             qa_trace_id=trace.id,
             embedding_llm_call_id=semantic.embedding_llm_call_id,
             synthesis_llm_call_id=None,
-            reply_text="Не нашёл достаточно подтверждений в памяти сообщества.",
+            reply_text=conversation.no_result(query if contextual else ""),
             required_governed_bundle=question_bundle,
         )
         return
@@ -1339,7 +1386,7 @@ async def _semantic_mention_question(
     try:
         cfg = _load_gateway_config()
         if cfg.provider != SEMANTIC_SYNTHESIS_PROVIDER or cfg.model != SEMANTIC_SYNTHESIS_MODEL:
-            raise ValueError("semantic Q&A synthesis requires DeepSeek V4 Flash configuration")
+            raise ValueError("semantic Q&A synthesis requires DeepSeek Flash configuration")
         provider = _resolve_provider(cfg.provider)
         # Keep every evidence writer blocked from the final governance check
         # through provider dispatch and cache/ledger materialization.  The
@@ -1357,7 +1404,9 @@ async def _semantic_mention_question(
                 raise SemanticQuestionInvalidated
             synth_result = await synthesize_answer(
                 session,
-                bundle=semantic.bundle,
+                bundle=conversation.label_authors(semantic.bundle)
+                if contextual
+                else semantic.bundle,
                 query=build_guarded_llm_query(query),
                 config=cfg,
                 qa_trace_id=trace.id,
@@ -1414,6 +1463,7 @@ async def _semantic_mention_question(
         await _reply_after_technical_release(
             message,
             session,
+            contextual=contextual,
             query=query,
             chat_id=message.chat.id,
             query_redacted=query_redacted,
@@ -1465,7 +1515,7 @@ async def _semantic_mention_question(
                         qa_trace_id=trace.id,
                         embedding_llm_call_id=semantic.embedding_llm_call_id,
                         synthesis_llm_call_id=synth_result.llm_call_id,
-                        reply_text="Не нашёл достаточно подтверждений в памяти сообщества.",
+                        reply_text=conversation.no_result(query if contextual else ""),
                     )
                     return
 
@@ -1499,21 +1549,32 @@ async def _semantic_mention_question(
                     )
                     return
 
+                # Keep the complete delivery fence, but show only cited evidence.
+                cited = replace(
+                    render_bundle,
+                    items=tuple(
+                        item
+                        for item in render_bundle.items
+                        if item.message_version_id in synth_result.citation_ids
+                    ),
+                )
                 normalized_answer = _normalize_provider_citations(
                     synth_result.answer_text,
-                    render_bundle,
+                    cited,
                 )
                 reply_text = _format_bounded_mention_response(
                     normalized_answer,
-                    render_bundle,
+                    cited,
                     users_by_id,
                 )
                 await QaTraceRepo.update_llm_fields(
                     session,
                     qa_trace_id=trace.id,
                     llm_call_id=synth_result.llm_call_id,
-                    llm_response_summary=f"{_SEMANTIC_REPLAY_HTML_PREFIX}{reply_text}",
-                    llm_response_redacted=False,
+                    llm_response_summary=None
+                    if query_redacted
+                    else f"{_SEMANTIC_REPLAY_HTML_PREFIX}{reply_text}",
+                    llm_response_redacted=query_redacted,
                     cost_usd=synth_result.cost_usd,
                 )
                 await session.commit()
@@ -1556,6 +1617,7 @@ async def _semantic_mention_question(
             await _reply_after_technical_release(
                 message,
                 session,
+                contextual=contextual,
                 query=query,
                 chat_id=message.chat.id,
                 query_redacted=query_redacted,
@@ -1584,6 +1646,7 @@ async def _semantic_mention_question(
             await _reply_after_technical_release(
                 message,
                 session,
+                contextual=contextual,
                 query=query,
                 chat_id=message.chat.id,
                 query_redacted=query_redacted,
@@ -1632,12 +1695,12 @@ async def _semantic_mention_question(
                 qa_trace_id=trace.id,
                 embedding_llm_call_id=semantic.embedding_llm_call_id,
                 synthesis_llm_call_id=synth_result.llm_call_id,
-                reply_text="Не нашёл достаточно подтверждений в памяти сообщества.",
+                reply_text=conversation.no_result(query if contextual else ""),
                 required_governed_bundle=question_bundle,
             )
         return
 
-    quota_outcome = (
+    quota_outcome: Literal["abstained", "technical_failure"] = (
         "abstained" if synth_result.reason in _CONTENT_ABSTENTION_REASONS else "technical_failure"
     )
     await QaTraceRepo.update_llm_fields(
@@ -1661,6 +1724,7 @@ async def _semantic_mention_question(
         await _reply_after_technical_release(
             message,
             session,
+            contextual=contextual,
             query=query,
             chat_id=message.chat.id,
             query_redacted=query_redacted,
@@ -1680,7 +1744,7 @@ async def _semantic_mention_question(
             reply_text=(
                 SENSITIVE_QA_REFUSAL
                 if synth_result.reason.startswith("sensitive_")
-                else "Не нашёл достаточно подтверждений в памяти сообщества."
+                else conversation.no_result(query if contextual else "")
             ),
             required_governed_bundle=question_bundle,
         )
@@ -1701,7 +1765,7 @@ async def recall_handler(
             session,
             telegram_id=message.from_user.id,
             username=getattr(message.from_user, "username", None),
-            first_name=getattr(message.from_user, "first_name", None),
+            first_name=message.from_user.first_name,
             last_name=getattr(message.from_user, "last_name", None),
             is_bot=getattr(message.from_user, "is_bot", None),
         )
@@ -1722,10 +1786,12 @@ async def recall_handler(
     policy, _payload = detect_policy(text=query, caption=None)
     redact_query = policy != "normal"
 
+    sender_id = message.from_user.id
+
     async def audit_empty(abstained: bool = True) -> None:
         await _write_trace(
             session,
-            user_tg_id=message.from_user.id,
+            user_tg_id=sender_id,
             chat_id=message.chat.id,
             query=query,
             evidence_ids=[],
@@ -1916,20 +1982,15 @@ async def recall_handler(
     )
 
 
-@router.message(ShkoderQuestionFilter(settings.COMMUNITY_CHAT_ID))
+@router.message(conversation.ConversationFilter())
 async def mention_question_handler(
     message: Message,
     qa_question: TriggeredQuestion,
     session: AsyncSession,
     raw_update: TelegramUpdate | None = None,
+    contextual: bool = False,
 ) -> None:
-    """Answer a member's explicit-mention question through the evidence-only LLM path.
-
-    Trigger eligibility is enforced by :class:`ShkoderQuestionFilter` before
-    this handler runs.  This handler still fails closed on sender/chat state so
-    direct calls or future router changes cannot widen the public Q&A surface.
-    """
-
+    """Persist eligible questions before product help, clarification or retrieval."""
     sender = message.from_user
     if sender is None or sender.is_bot or message.chat.id != settings.COMMUNITY_CHAT_ID:
         return
@@ -2002,8 +2063,29 @@ async def mention_question_handler(
         )
         return
 
-    # Conversational questions are AI-only.  The deterministic search service
-    # remains an internal retrieval layer and is not exposed as a command.
+    anchor = None
+    if contextual:
+        if persisted.chat_message.memory_policy != "normal" or persisted.chat_message.is_redacted:
+            return
+        answer = await conversation.local_answer(session, message, qa_question)
+        if not answer and message.reply_to_message and not qa_question.via_reply:
+            anchor = await conversation.reply_source(session, message)
+            if not anchor:
+                answer = conversation.CLARIFY
+        if answer:
+            await _write_trace(
+                session,
+                user_tg_id=sender.id,
+                chat_id=message.chat.id,
+                query=query,
+                evidence_ids=[],
+                abstained=answer == conversation.CLARIFY,
+                redact_query=False,
+                source_chat_message_id=persisted.chat_message.id,
+            )
+            await _reply_to_mention(message, answer)
+            return
+
     if not await FeatureFlagRepo.get(session, LLM_SYNTHESIS_FEATURE_FLAG):
         await _reply_to_mention(message, "AI-поиск по памяти сейчас недоступен.")
         await _write_trace(
@@ -2026,13 +2108,71 @@ async def mention_question_handler(
             scope_type="user",
             scope_id=str(sender.id),
         )
-    if semantic_enabled:
+    if anchor:
+        source, version, topic = anchor
+        # Never write another member's text into the asker's trace or a synthesis cache.
+        query = conversation.contextual_query(query, topic)
+        query_redacted = True
+    if semantic_enabled or anchor or (contextual and not qa_question.via_mention):
         question_bundle = _semantic_question_bundle(
             message,
             current_message_version_id=persisted.chat_message.current_version_id,
             persisted_chat_message_id=persisted.chat_message.id,
             query=query,
         )
+        if anchor:
+            assert message.reply_to_message is not None
+            parent_bundle = _semantic_question_bundle(
+                message.reply_to_message,
+                current_message_version_id=version.id,
+                persisted_chat_message_id=source.id,
+                query=query,
+            )
+            question_bundle = _merge_governance_bundles(question_bundle, parent_bundle)
+        if not semantic_enabled:
+            # No provider can be called for reply context outside the guarded semantic path.
+            await session.commit()
+            async with hold_evidence_delivery_locks(session, question_bundle):
+                if not await _question_is_governed(session, question_bundle):
+                    await _reply_to_mention(message, conversation.CLARIFY)
+                    return
+                ordinary = await _ordinary_search_result(
+                    session,
+                    contextual=contextual,
+                    query=conversation.search_terms(topic) if anchor else query,
+                    chat_id=message.chat.id,
+                    query_redacted=True,
+                    exclude_chat_message_id=persisted.chat_message.id,
+                )
+                bundle = await conversation.prior_sources(
+                    session,
+                    message,
+                    ordinary.bundle,
+                    question_bundle,
+                    limit=SEMANTIC_QA_EVIDENCE_LIMIT,
+                )
+                await _write_trace(
+                    session,
+                    user_tg_id=sender.id,
+                    chat_id=message.chat.id,
+                    query=query,
+                    evidence_ids=bundle.evidence_ids,
+                    abstained=bundle.abstained,
+                    redact_query=True,
+                    source_chat_message_id=persisted.chat_message.id,
+                )
+                await session.commit()
+            if bundle.abstained and not anchor:
+                await _reply_to_mention(message, conversation.no_result(query))
+                return
+            await _reply_with_governed_ordinary_search(
+                message,
+                session,
+                bundle=bundle,
+                notice="Поиск по смыслу выключен. Ищу по словам.",
+                required_governed_bundle=question_bundle,
+            )
+            return
         await _semantic_mention_question(
             message=message,
             session=session,
@@ -2041,6 +2181,7 @@ async def mention_question_handler(
             question_bundle=question_bundle,
             query=query,
             query_redacted=query_redacted,
+            contextual=contextual,
         )
         return
 
@@ -2049,10 +2190,23 @@ async def mention_question_handler(
         query=query,
         chat_id=message.chat.id,
         redact_query_in_audit=query_redacted,
-        limit=QA_EVIDENCE_LIMIT,
+        limit=DEFAULT_VECTOR_CANDIDATE_LIMIT if contextual else QA_EVIDENCE_LIMIT,
         exclude_chat_message_id=persisted.chat_message.id,
         human_only=True,
     )
+    if contextual:
+        question_bundle = _semantic_question_bundle(
+            message,
+            current_message_version_id=persisted.chat_message.current_version_id,
+            persisted_chat_message_id=persisted.chat_message.id,
+            query=query,
+        )
+        result = replace(
+            result,
+            bundle=await conversation.prior_sources(
+                session, message, result.bundle, question_bundle, limit=QA_EVIDENCE_LIMIT
+            ),
+        )
     if any(contains_secret_like_data(item.snippet) for item in result.bundle.items):
         await _reply_to_mention(message, SENSITIVE_QA_REFUSAL)
         await _write_sensitive_trace(
@@ -2065,7 +2219,7 @@ async def mention_question_handler(
     if result.bundle.abstained or not result.bundle.evidence_ids:
         await _reply_to_mention(
             message,
-            "Не нашёл достаточно подтверждений в памяти сообщества.",
+            conversation.no_result(query if contextual else ""),
         )
         await _write_trace(
             session,

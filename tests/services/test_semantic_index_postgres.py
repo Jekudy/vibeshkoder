@@ -1480,7 +1480,7 @@ async def test_sql_failure_preserves_committed_partition_accounting(
             )
             assert (preindexed.indexed, preindexed.skipped) == (1, 0)
 
-            with pytest.raises(DBAPIError):
+            with pytest.raises(DBAPIError) as failure:
                 await backfill_semantic_index(
                     session,
                     config=CONFIG,
@@ -1509,7 +1509,9 @@ async def test_sql_failure_preserves_committed_partition_accounting(
             assert run.eligible_count == run.indexed_count + run.skipped_count + run.failed_count
             assert run.reason_counts["indexed:new_embedding"] == 80
             assert run.reason_counts["skipped:unchanged"] == 1
-            assert run.reason_counts["failed:DBAPIError"] == 1
+            # Drivers may surface division by zero as a DBAPIError subclass.
+            assert failure.value.orig.sqlstate == "22012"
+            assert run.reason_counts[f"failed:{failure.type.__name__}"] == 1
             assert run.cursor is None
             units = (
                 (

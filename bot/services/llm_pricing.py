@@ -29,6 +29,11 @@ class ModelPricing:
     output_per_million_tokens_usd: Decimal
 
 
+# DeepSeek API pricing checked 2026-12-15. The ledger reserves peak,
+# uncached rates even when a discount applies.
+_FLASH = ModelPricing(Decimal("0.30"), Decimal("1.20"))
+
+
 MODEL_PRICING: dict[str, ModelPricing] = {
     "claude-haiku-4-5-20251001": ModelPricing(
         input_per_million_tokens_usd=Decimal("1.00"),
@@ -38,17 +43,9 @@ MODEL_PRICING: dict[str, ModelPricing] = {
         input_per_million_tokens_usd=Decimal("0.15"),
         output_per_million_tokens_usd=Decimal("0.60"),
     ),
-    # DeepSeek official API pricing checked 2026-07-14. Cache-hit input is
-    # cheaper, but the ledger deliberately estimates every input token at the
-    # conservative cache-miss rate.
-    "deepseek-v4-flash": ModelPricing(
-        input_per_million_tokens_usd=Decimal("0.14"),
-        output_per_million_tokens_usd=Decimal("0.28"),
-    ),
-    "deepseek-v4-pro": ModelPricing(
-        input_per_million_tokens_usd=Decimal("0.435"),
-        output_per_million_tokens_usd=Decimal("0.87"),
-    ),
+    "deepseek-flash": _FLASH,
+    "deepseek-v4-flash": _FLASH,
+    "deepseek-v4-pro": ModelPricing(Decimal("1.32"), Decimal("3.96")),
     "gpt-5-mini": ModelPricing(
         input_per_million_tokens_usd=Decimal("0.25"),
         output_per_million_tokens_usd=Decimal("2.00"),

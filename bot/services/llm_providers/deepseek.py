@@ -15,7 +15,7 @@ from . import (
     ProviderTransientError,
 )
 
-DEFAULT_DEEPSEEK_MODEL = "deepseek-v4-flash"
+DEFAULT_DEEPSEEK_MODEL = "deepseek-flash"
 DEFAULT_DEEPSEEK_MAX_TOKENS = 512
 MAX_DEEPSEEK_OUTPUT_TOKENS = 384_000
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"

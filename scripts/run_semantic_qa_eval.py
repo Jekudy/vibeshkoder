@@ -49,7 +49,7 @@ MIN_FROZEN_CASES = 50
 PRIVATE_RUN_SCHEMA_VERSION = 3
 SEMANTIC_EVIDENCE_LIMIT = 5
 SEMANTIC_PROVIDER = "deepseek"
-SEMANTIC_MODEL = "deepseek-v4-flash"
+SEMANTIC_MODEL = "deepseek-flash"
 
 _CASE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _RELEASE_SHA_RE = re.compile(r"[0-9a-f]{40}")
@@ -299,7 +299,7 @@ async def _run_case(case: PrivateEvalCase) -> dict[str, Any]:
     embedding_config = load_embedding_gateway_config()
     synthesis_config = load_gateway_config()
     if synthesis_config.provider != SEMANTIC_PROVIDER or synthesis_config.model != SEMANTIC_MODEL:
-        raise ValueError("semantic evaluation requires DeepSeek V4 Flash configuration")
+        raise ValueError("semantic evaluation requires DeepSeek Flash configuration")
 
     async with async_session() as session:
         from bot.services.llm_gateway import embed_texts

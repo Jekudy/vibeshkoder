@@ -1027,7 +1027,7 @@ def test_qa_handler_config_and_resolver_support_deepseek(monkeypatch) -> None:
     config = handler._load_gateway_config()
 
     assert config.provider == "deepseek"
-    assert config.model == "deepseek-v4-flash"
+    assert config.model == "deepseek-flash"
     assert config.prompt_template_version == "v1.1.0"
     assert isinstance(handler._resolve_provider("deepseek"), DeepSeekProvider)
 
@@ -1220,6 +1220,7 @@ async def test_semantic_feature_routes_before_legacy_retrieval(monkeypatch) -> N
         question_bundle=ANY,
         query="что решили про память?",
         query_redacted=False,
+        contextual=False,
     )
     legacy.assert_not_awaited()
 
@@ -1295,7 +1296,7 @@ async def test_semantic_question_invalidation_after_embedding_blocks_synthesis(m
     monkeypatch.setattr(
         handler,
         "_load_gateway_config",
-        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-v4-flash")),
+        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-flash")),
     )
     monkeypatch.setattr(handler, "_resolve_provider", Mock(return_value=object()))
     monkeypatch.setattr(handler, "synthesize_answer", synthesize)
@@ -1764,7 +1765,7 @@ async def test_semantic_answer_has_valid_link_and_consumes_slot(monkeypatch) -> 
         Mock(
             return_value=SimpleNamespace(
                 provider="deepseek",
-                model="deepseek-v4-flash",
+                model="deepseek-flash",
             )
         ),
     )
@@ -1964,7 +1965,7 @@ async def test_semantic_abstention_classifies_quota_outcome(
     monkeypatch.setattr(
         handler,
         "_load_gateway_config",
-        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-v4-flash")),
+        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-flash")),
     )
     monkeypatch.setattr(handler, "_resolve_provider", Mock(return_value=object()))
     monkeypatch.setattr(
@@ -2042,7 +2043,7 @@ async def test_semantic_retrieval_trace_revalidation_change_abstains_without_lea
     monkeypatch.setattr(
         handler,
         "_load_gateway_config",
-        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-v4-flash")),
+        Mock(return_value=SimpleNamespace(provider="deepseek", model="deepseek-flash")),
     )
     monkeypatch.setattr(handler, "_resolve_provider", Mock(return_value=object()))
     monkeypatch.setattr(
