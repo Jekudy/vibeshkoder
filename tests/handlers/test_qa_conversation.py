@@ -218,7 +218,7 @@ async def test_summary_uses_governed_parent_and_three_earlier_reports(
         qa,
         "_load_gateway_config",
         lambda: gateway.LLMGatewayConfig(
-            "deepseek", "deepseek-v4-flash", Decimal(5), Decimal(10), "test"
+            "deepseek", "deepseek-flash", Decimal(5), Decimal(10), "test"
         ),
     )
     prompts = []

@@ -80,7 +80,7 @@ SEMANTIC_QA_FEATURE_FLAG = "memory.qa.semantic.enabled"
 QA_EVIDENCE_LIMIT = 3
 SEMANTIC_QA_EVIDENCE_LIMIT = 5
 SEMANTIC_SYNTHESIS_PROVIDER = "deepseek"
-SEMANTIC_SYNTHESIS_MODEL = "deepseek-v4-flash"
+SEMANTIC_SYNTHESIS_MODEL = "deepseek-flash"
 
 # The evidence-bearing prompt shipped after the original v1.0.0 cache format.
 # Keep this pin explicit so old ungrounded cache rows can never be reused.
@@ -1386,7 +1386,7 @@ async def _semantic_mention_question(
     try:
         cfg = _load_gateway_config()
         if cfg.provider != SEMANTIC_SYNTHESIS_PROVIDER or cfg.model != SEMANTIC_SYNTHESIS_MODEL:
-            raise ValueError("semantic Q&A synthesis requires DeepSeek V4 Flash configuration")
+            raise ValueError("semantic Q&A synthesis requires DeepSeek Flash configuration")
         provider = _resolve_provider(cfg.provider)
         # Keep every evidence writer blocked from the final governance check
         # through provider dispatch and cache/ledger materialization.  The

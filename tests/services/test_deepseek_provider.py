@@ -160,17 +160,14 @@ async def test_deepseek_provider_rejects_missing_or_invalid_usage(usage: object)
     assert exc_info.value.subtype == "contract_violation"
 
 
-def test_deepseek_pricing_is_pinned_to_official_v4_flash_rates() -> None:
-    from bot.services.llm_pricing import MODEL_PRICING, estimate_cost
+@pytest.mark.parametrize(
+    ("model", "usd"),
+    [("deepseek-flash", "1.50"), ("deepseek-v4-flash", "1.50"), ("deepseek-v4-pro", "5.28")],
+)
+def test_deepseek_pricing_reserves_peak_cache_miss_rates(model, usd) -> None:
+    from bot.services.llm_pricing import estimate_cost
 
-    pricing = MODEL_PRICING["deepseek-v4-flash"]
-    assert pricing.input_per_million_tokens_usd == Decimal("0.14")
-    assert pricing.output_per_million_tokens_usd == Decimal("0.28")
-    assert estimate_cost(
-        model="deepseek-v4-flash",
-        tokens_in=13_000_000,
-        tokens_out=850_000,
-    ) == Decimal("2.058000")
+    assert estimate_cost(model=model, tokens_in=1_000_000, tokens_out=1_000_000) == Decimal(usd)
 
 
 def test_gateway_config_and_provider_resolver_support_deepseek(monkeypatch) -> None:
@@ -183,7 +180,11 @@ def test_gateway_config_and_provider_resolver_support_deepseek(monkeypatch) -> N
     config = load_gateway_config()
 
     assert config.provider == "deepseek"
-    assert config.model == "deepseek-v4-flash"
+    assert config.model == "deepseek-flash"
+    monkeypatch.setenv("LLM_MODEL", "deepseek-v4-flash")
+    assert load_gateway_config().model == config.model
+    monkeypatch.setenv("LLM_MODEL", "deepseek-v4-pro")
+    assert load_gateway_config().model == "deepseek-v4-pro"
     assert isinstance(resolve_provider("deepseek"), DeepSeekProvider)
 
 

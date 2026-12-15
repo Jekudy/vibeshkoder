@@ -1632,6 +1632,9 @@ def load_gateway_config(
         "deepseek": DEFAULT_DEEPSEEK_MODEL,
     }[provider]
     model = os.environ.get("LLM_MODEL", default_model)
+    # Accept the old deployment pin without rewriting the shared env on rollback.
+    if provider == "deepseek" and model == "deepseek-v4-flash":
+        model = DEFAULT_DEEPSEEK_MODEL
     daily = Decimal(os.environ.get("LLM_DAILY_USD_CEILING", "5.00"))
     monthly = Decimal(os.environ.get("LLM_MONTHLY_USD_CEILING", "50.00"))
     return LLMGatewayConfig(
