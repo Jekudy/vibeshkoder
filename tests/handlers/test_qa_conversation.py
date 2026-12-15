@@ -117,6 +117,17 @@ async def test_conversation(community, db_session, message, expected):
     assert "t.me/+" not in send.await_args.args[0]
 
 
+def test_context_fits_guard_after_unicode_expansion():
+    conversation = import_module("bot.handlers.qa_conversation")
+    guards = import_module("bot.services.qa_guardrails")
+    query = conversation.contextual_query(
+        "Собери " + "…ﬃ" * 50 + " отзывы?", "Контекст " + "ﬃ…" * 90 + " конец"
+    )
+    assert len(query) <= 145
+    assert "отзывы? — Контекст" in query and query.endswith("конец")
+    assert len(guards.build_guarded_llm_query(query)) <= 256
+
+
 async def test_followup_after_refusal(community, db_session):
     qa, send, _ = community
     original = msg("@helper_bot где искать интро?", 698)
@@ -136,6 +147,17 @@ async def test_followup_after_refusal(community, db_session):
     await ask(qa, msg("Поищи ещё раз", parent=parent), db_session)
     assert "перешли мне в личку" in send.await_args.args[0]
     assert "уже вступил" in send.await_args.args[0]
+    other = msg("Поищи ещё раз", 701, MEMBER + 1, parent).model_copy(
+        update={"message_thread_id": original.message_id}
+    )
+    assert await qa.conversation.previous_intro_question(db_session, other)
+    forum = other.model_copy(update={"is_topic_message": True})
+    assert not await qa.conversation.previous_intro_question(db_session, forum)
+    saved.chat_message.is_redacted = True
+    await db_session.flush()
+    assert not await qa.conversation.previous_intro_question(db_session, other)
+    saved.chat_message.is_redacted = False
+    await db_session.flush()
     unlinked = parent.model_copy(update={"message_thread_id": None})
     await ask(qa, msg("Поищи ещё раз", 701, parent=unlinked), db_session)
     assert send.await_args.args[0] == qa.conversation.CLARIFY
