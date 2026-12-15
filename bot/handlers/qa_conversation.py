@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import replace
 from datetime import timedelta
 
@@ -201,8 +202,9 @@ async def previous_intro_question(session: AsyncSession, message: Message) -> bo
             .join(QaTrace, QaTrace.source_chat_message_id == ChatMessage.id)
             .where(
                 QaTrace.chat_id == message.chat.id,
-                QaTrace.user_tg_id == message.from_user.id,
-                ChatMessage.user_id == message.from_user.id,
+                # A different member may follow up in this public thread.
+                # Only the original author's trace can establish the static FAQ intent.
+                QaTrace.user_tg_id == ChatMessage.user_id,
                 ChatMessage.date.between(parent.date - timedelta(minutes=5), parent.date),
                 ChatMessage.message_id == original_id,
                 QaTrace.abstained.is_(True),
@@ -242,11 +244,14 @@ async def reply_source(session: AsyncSession, message: Message):
 
 def contextual_query(query: str, topic: str) -> str:
     # Keep both the subject at the start and the actual question at the end.
-    task = query if len(query) <= 66 else query[:21] + "…" + query[-44:]
+    # The gateway applies NFKC, which expands a single ellipsis into three dots.
+    query = unicodedata.normalize("NFKC", query)
+    topic = unicodedata.normalize("NFKC", topic)
+    task = query if len(query) <= 66 else query[:19] + "..." + query[-44:]
     available = MAX_USER_QUERY_CHARS - len(task) - 3
     if len(topic) > available:
         first = available // 2
-        topic = topic[:first] + "…" + topic[-(available - first - 1) :]
+        topic = topic[:first] + "..." + topic[-(available - first - 3) :]
     return f"{task} — {topic}"
 
 

@@ -309,6 +309,9 @@ _VECTOR_CANDIDATES_SQL = text(
       AND EXISTS (
           SELECT 1 FROM semantic_retrieval_unit_sources source_any
           WHERE source_any.unit_id = unit.id
+          -- Keep this indexed existence probe correlated. PostgreSQL 15 otherwise
+          -- chose a semi-join scanning the entire provenance table per candidate.
+          OFFSET 0
       )
       AND (
           unit.source_type = 'message'
