@@ -1220,6 +1220,7 @@ async def test_semantic_feature_routes_before_legacy_retrieval(monkeypatch) -> N
         question_bundle=ANY,
         query="что решили про память?",
         query_redacted=False,
+        contextual=False,
     )
     legacy.assert_not_awaited()
 

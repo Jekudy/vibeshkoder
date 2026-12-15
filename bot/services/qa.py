@@ -14,7 +14,7 @@ from bot.db.repos.qa_trace import QaTraceRepo
 from bot.db.repos.semantic_quota import SemanticQuotaRepo
 from bot.services.evidence import EvidenceBundle
 from bot.services.llm_gateway import embed_texts, load_embedding_gateway_config
-from bot.services.semantic_index import HybridSearchResult, hybrid_search
+from bot.services.semantic_index import MAX_SEMANTIC_EVIDENCE, HybridSearchResult, hybrid_search
 from bot.services.search import search_messages
 
 
@@ -93,6 +93,7 @@ async def run_semantic_qa(
     qa_trace_id: int,
     exclude_chat_message_id: int | None,
     provider=None,
+    retrieval_limit: int = MAX_SEMANTIC_EVIDENCE,
 ) -> SemanticQaResult:
     """Run one admitted query through embedding and governed hybrid retrieval."""
 
@@ -119,6 +120,7 @@ async def run_semantic_qa(
             query_embedding=embedding.vectors[0],
             chat_id=chat_id,
             embedding_model=config.model,
+            limit=retrieval_limit,
             exclude_chat_message_id=exclude_chat_message_id,
         )
         bundle = EvidenceBundle.from_hits(query, chat_id, list(retrieval.hits))
