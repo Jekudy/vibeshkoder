@@ -1014,6 +1014,44 @@ async def test_embedding_dispatch_splits_batch_at_provider_character_cap(db_sess
 
 
 @pytest.mark.asyncio
+async def test_vector_probe_keeps_exact_order_through_ties_and_filtered_chunks(db_session) -> None:
+    human = await _user(db_session, user_id=8_044_042_240, is_bot=False)
+    messages = [
+        await _message(
+            db_session,
+            user_id=human.id,
+            message_id=4042240 + i,
+            text=body,
+        )
+        for i, body in enumerate(["x" * 7200, "second", "third", "fourth"])
+    ]
+    documents = await list_eligible_message_documents(db_session, chat_id=CHAT_ID)
+    await _index_batch(
+        db_session, documents=documents, config=CONFIG, provider=CountingEmbeddingProvider()
+    )
+
+    async def search(limit):
+        # Orthogonal to both mock vectors, so every distance ties.
+        hits = await vector_search(
+            db_session,
+            query_embedding=(0.0, 0.0, 1.0) + (0.0,) * 1533,
+            chat_id=CHAT_ID,
+            embedding_model=CONFIG.model,
+            limit=limit,
+        )
+        return [hit.message_id for hit in hits]
+
+    assert await search(1) == [4042240]
+    # Nine chunks from one source fill the eight-unit probe. Dedup must not
+    # hide the second source, even if the entire prefix becomes ineligible.
+    assert await search(2) == [4042240, 4042241]
+    messages[0].message.is_redacted = True
+    await db_session.flush()
+    assert await search(2) == [4042241, 4042242]
+    assert await search(5) == [4042241, 4042242, 4042243]
+
+
+@pytest.mark.asyncio
 async def test_oversize_document_is_chunked_with_full_coverage(db_session) -> None:
     from scripts.backfill_semantic_index import _coverage_report
 
