@@ -2020,6 +2020,9 @@ async def vector_search(
 ) -> list[SearchHit]:
     if limit < 1:
         raise ValueError("vector search limit must be positive")
+    # Compiling the provenance checks can cost more than the scan. Keep this
+    # local to the retrieval transaction, including candidate hydration.
+    await session.execute(text("SET LOCAL jit = off"))
     params = {
         "embedding": _vector_literal(query_embedding),
         "chat_id": chat_id,

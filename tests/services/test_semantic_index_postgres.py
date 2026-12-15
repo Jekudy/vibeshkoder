@@ -1041,7 +1041,12 @@ async def test_vector_probe_keeps_exact_order_through_ties_and_filtered_chunks(d
         )
         return [hit.message_id for hit in hits]
 
-    assert await search(1) == [4042240]
+    await db_session.execute(text("SET LOCAL jit = on"))
+    async with db_session.begin_nested() as nested:
+        assert await search(1) == [4042240]
+        assert await db_session.scalar(text("SHOW jit")) == "off"
+        await nested.rollback()
+    assert await db_session.scalar(text("SHOW jit")) == "on"
     # Nine chunks from one source fill the eight-unit probe. Dedup must not
     # hide the second source, even if the entire prefix becomes ineligible.
     assert await search(2) == [4042240, 4042241]
