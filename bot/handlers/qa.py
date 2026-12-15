@@ -1549,13 +1549,22 @@ async def _semantic_mention_question(
                     )
                     return
 
+                # Keep the complete delivery fence, but show only cited evidence.
+                cited = replace(
+                    render_bundle,
+                    items=tuple(
+                        item
+                        for item in render_bundle.items
+                        if item.message_version_id in synth_result.citation_ids
+                    ),
+                )
                 normalized_answer = _normalize_provider_citations(
                     synth_result.answer_text,
-                    render_bundle,
+                    cited,
                 )
                 reply_text = _format_bounded_mention_response(
                     normalized_answer,
-                    render_bundle,
+                    cited,
                     users_by_id,
                 )
                 await QaTraceRepo.update_llm_fields(
@@ -2104,7 +2113,7 @@ async def mention_question_handler(
         # Never write another member's text into the asker's trace or a synthesis cache.
         query = conversation.contextual_query(query, topic)
         query_redacted = True
-    if semantic_enabled or anchor:
+    if semantic_enabled or anchor or (contextual and not qa_question.via_mention):
         question_bundle = _semantic_question_bundle(
             message,
             current_message_version_id=persisted.chat_message.current_version_id,
@@ -2130,7 +2139,7 @@ async def mention_question_handler(
                 ordinary = await _ordinary_search_result(
                     session,
                     contextual=contextual,
-                    query=conversation.search_terms(topic),
+                    query=conversation.search_terms(topic) if anchor else query,
                     chat_id=message.chat.id,
                     query_redacted=True,
                     exclude_chat_message_id=persisted.chat_message.id,
@@ -2153,6 +2162,9 @@ async def mention_question_handler(
                     source_chat_message_id=persisted.chat_message.id,
                 )
                 await session.commit()
+            if bundle.abstained and not anchor:
+                await _reply_to_mention(message, conversation.no_result(query))
+                return
             await _reply_with_governed_ordinary_search(
                 message,
                 session,

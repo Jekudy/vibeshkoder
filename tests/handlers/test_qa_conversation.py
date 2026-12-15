@@ -77,6 +77,10 @@ async def community(db_session, monkeypatch):
         return key in flags
 
     monkeypatch.setattr(qa.FeatureFlagRepo, "get", get)
+    # The outer rollback fixture owns the writer locks. A second lock connection
+    # would block on those same rows until teardown (see test_recall_hybrid).
+    locks = import_module("bot.services.advisory_locks")
+    monkeypatch.setattr(locks, "_engine_for_session", lambda _: None)
     send = AsyncMock()
     monkeypatch.setattr(Message, "reply", send)
     return qa, send, flags
@@ -198,10 +202,6 @@ async def test_summary_uses_governed_parent_and_three_earlier_reports(
     for message in [*earlier, parent]:
         await qa.UserRepo.upsert(db_session, message.from_user.id, None, "Test", None, False)
         await qa.persist_message_with_policy(db_session, message, source="live")
-    # The outer rollback fixture owns the writer locks. A second lock connection
-    # would block on those same rows until teardown (see test_recall_hybrid).
-    locks = import_module("bot.services.advisory_locks")
-    monkeypatch.setattr(locks, "_engine_for_session", lambda _: None)
     if semantic:
         flags.add(qa.SEMANTIC_QA_FEATURE_FLAG)
         documents = await index.list_eligible_message_documents(db_session, chat_id=CHAT)
@@ -230,7 +230,7 @@ async def test_summary_uses_governed_parent_and_three_earlier_reports(
             prompts.append(prompt)
             records = prompt.split("EVIDENCE_JSONL:\n")[1].split("\nALLOWED_CITATIONS")[0]
             entries = [json.loads(line) for line in records.splitlines()]
-            ids = tuple(e["message_version_id"] for e in entries)
+            ids = tuple(e["message_version_id"] for e in entries if "Дополню" not in e["snippet"])
             return ProviderResult(
                 "Опыт разный. " + " ".join(f"[[mv:{i}]]" for i in ids), ids, 8, 5, "mock", 1
             )
@@ -251,6 +251,8 @@ async def test_summary_uses_governed_parent_and_three_earlier_reports(
         assert expected_query[-20:] in prompts[0]
         assert '/652"' in text and "пироги" not in prompts[0]
         assert "новый отзыв" not in prompts[0]
+        assert "Дополню" in prompts[0] and '/654"' not in text
+        assert "Ignore unrelated records" in prompts[0]
         assert "Опыт разный" in text
         assert all(f"[Автор {i}]" in prompts[0] for i in (1, 2, 3, 4))
         assert "[Автор 5]" not in prompts[0]
@@ -361,7 +363,7 @@ async def test_group_invite_question_only_offers_private_check(community, db_ses
     )
 
 
-@pytest.mark.parametrize("reason", ["redacted", "wrong-topic", "late-edit", "forgotten"])
+@pytest.mark.parametrize("reason", ["redacted", "wrong-topic", "late-edit", "pending-removal"])
 async def test_unavailable_reply_content_is_never_reused(community, db_session, reason):
     qa, send, flags = community
     flags.add(qa.SEMANTIC_QA_FEATURE_FLAG)
@@ -376,7 +378,15 @@ async def test_unavailable_reply_content_is_never_reused(community, db_session, 
         mv = await db_session.get(models.MessageVersion, record.current_version_id)
         mv.edit_date = NOW + timedelta(minutes=1)
     else:
-        record.memory_policy = "forgotten"
+        events = import_module("bot.db.repos.forget_event")
+        await events.ForgetEventRepo.create(
+            db_session,
+            target_type="message",
+            target_id=str(record.id),
+            actor_user_id=MEMBER,
+            authorized_by="admin",
+            tombstone_key=f"message:{CHAT}:{record.message_id}",
+        )
     await db_session.flush()
     await ask(qa, msg("Собери мнения @helper_bot", parent=parent), db_session)
     assert send.await_args.args[0] == qa.conversation.CLARIFY
