@@ -296,7 +296,7 @@ _ELIGIBLE_CARDS_SQL = text(
 # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
 _VECTOR_CANDIDATES_SQL = text(
     f"""
-    WITH governed_candidates AS (
+    WITH nearest AS MATERIALIZED (
     SELECT unit.id,
            unit.source_type,
            unit.source_id,
@@ -306,7 +306,11 @@ _VECTOR_CANDIDATES_SQL = text(
       AND unit.embedding_model = :embedding_model
       AND unit.embedding_status = 'completed'
       AND unit.invalidated_at IS NULL
-      AND EXISTS (
+    ORDER BY distance ASC, unit.id ASC
+    LIMIT :probe_limit
+    ), governed_candidates AS (
+    SELECT unit.* FROM nearest unit
+    WHERE EXISTS (
           SELECT 1 FROM semantic_retrieval_unit_sources source_any
           WHERE source_any.unit_id = unit.id
           -- Keep this indexed existence probe correlated. PostgreSQL 15 otherwise
@@ -2016,18 +2020,28 @@ async def vector_search(
 ) -> list[SearchHit]:
     if limit < 1:
         raise ValueError("vector search limit must be positive")
-    result = await session.execute(
-        _VECTOR_CANDIDATES_SQL,
-        {
-            "embedding": _vector_literal(query_embedding),
-            "chat_id": chat_id,
-            "embedding_model": embedding_model,
-            "exclude_chat_message_id": exclude_chat_message_id,
-            "limit": limit,
-        },
-    )
+    # Compiling the provenance checks can cost more than the scan. Keep this
+    # local to the retrieval transaction, including candidate hydration.
+    await session.execute(text("SET LOCAL jit = off"))
+    params = {
+        "embedding": _vector_literal(query_embedding),
+        "chat_id": chat_id,
+        "embedding_model": embedding_model,
+        "exclude_chat_message_id": exclude_chat_message_id,
+        "limit": limit,
+    }
+    # The probe and final sort use the same (distance, id). Once enough distinct
+    # governed sources survive, no later chunk can displace a returned source.
+    # Otherwise discard the probe and take one complete, freshly governed result.
+    for probe_limit in (4 * limit, None):
+        result = await session.execute(
+            _VECTOR_CANDIDATES_SQL, {**params, "probe_limit": probe_limit}
+        )
+        candidates = result.mappings().all()
+        if len(candidates) == limit:
+            break
     hits: list[SearchHit] = []
-    for candidate in result.mappings().all():
+    for candidate in candidates:
         params = {
             "unit_id": candidate["id"],
             "chat_id": chat_id,
