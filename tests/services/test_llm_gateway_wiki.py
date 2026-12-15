@@ -270,7 +270,7 @@ async def test_revise_wiki_topic_uses_bounded_untrusted_prompt_and_audits_succes
         "deepseek-v4-flash",
         100,
         50,
-        Decimal("0.000028"),
+        Decimal("0.000090"),
         "wiki-request-1",
         None,
         "wiki_compilation",
