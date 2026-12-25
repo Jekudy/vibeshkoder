@@ -71,3 +71,7 @@
 - 2026-12-24 19:07 — Claude Opus 5.6 (thr_9p8wkyguuv): Recorded Женя's request to study a member's agent example in [#582](https://github.com/Jekudy/vibeshkoder/issues/582).
 - 2026-12-24 19:07 — Claude Opus 5.6 (thr_9p8wkyguuv): Found the source message in the community chat and read the linked page in full. It is the author's own account of a personal agent, not a community bot, and has no code. Compared it with Shkoder at `383ba14` and posted a summary with 3 options in [#582](https://github.com/Jekudy/vibeshkoder/issues/582). The private breakdown is in the thread storage. No code changed. Option 1 (a personal agent outside this repo, read-only first) is proposed, not decided.
 - 2026-12-24 19:07 — Remaining (thr_9p8wkyguuv): Женя picks an option in [#582](https://github.com/Jekudy/vibeshkoder/issues/582). This worklog commit stays local, because a merge to `main` starts a production deployment.
+
+## 2026-12-25
+
+- 2026-12-25 14:36 — Женя decided (thr_9p8wkyguuv): the agent example is for a personal agent, not for Shkoder. [#582](https://github.com/Jekudy/vibeshkoder/issues/582) is closed as not planned. No Shkoder code changes. Remaining: none.
