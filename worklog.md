@@ -75,3 +75,13 @@
 ## 2026-12-25
 
 - 2026-12-25 14:36 — Женя decided (thr_9p8wkyguuv): the agent example is for a personal agent, not for Shkoder. [#582](https://github.com/Jekudy/vibeshkoder/issues/582) is closed as not planned. No Shkoder code changes. Remaining: none.
+
+## 2026-12-31
+
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Measured semantic Q&A for [#404](https://github.com/Jekudy/vibeshkoder/issues/404) in production with all `memory.qa.*` flags off. Release `383ba14`, no Telegram messages, no code or flag changes. Private evidence is in the thread storage, folder `probe`.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Answer time. 20 questions ran one at a time through `_run_case` of `scripts/run_semantic_qa_eval.py` while the host had no idle CPU. Full answer: median 2.6 s, p95 4.1 s, maximum 7.6 s. All 20 are under the agreed 15 s. Retrieval alone: median 1.6 s, p95 2.6 s, so the 2 s target of #404 is still missed. Cost from the ledger: $0.0071 for 20 questions, about $0.35 per 1,000.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Answer quality, read without independent labels. 13 questions got an answer, 6 got "insufficient evidence", 1 failed because the model returned no citations. Many of the 13 only say that the chat has no direct answer. The question about bans on a VPS retrieved 1 of the 3 known source messages. One answer also showed the service text `INSUFFICIENT_EVIDENCE`.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Reindexing. It is off now, because the 15-minute job runs only when the semantic flag is on. Index run 6 checked all 11,252 units in 7 min 36 s with 147 CPU seconds (97 in PostgreSQL, 50 in Python). At one pass per 15 minutes this is about 4% of the 4 CPUs. bb page response during the pass: median 0.09 s, p95 1.0 s. The 28-second sample before it had a median of 0.39 s, so it shows no slowdown but is a weak baseline. The pass skipped messages newer than the index and made no embedding calls. The index content is still from 2026-12-15.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Half of the pass is one query. `_ELIGIBLE_MESSAGES_SQL` scans the rest of the chat again for each batch of 64. One batch took 4,273 ms; the same query limited to a window of 128 message version IDs took 1.3 ms. Proposed, not decided: read messages in ID windows.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Proposed, not decided: speed, load and price allow enabling. Answer quality still needs the three agreed Telegram tests first.
+- 2026-12-31 09:53 — Remaining (thr_bzqjnkbuxx): Женя decides whether to send the three test messages and then enable semantic Q&A for everyone.
