@@ -65,3 +65,24 @@
 - 2026-11-28 18:10 — Codex (thr_upabmzhydd): GitHub rebased [PR #572](https://github.com/Jekudy/vibeshkoder/pull/572). [PR CI](https://github.com/Jekudy/vibeshkoder/actions/runs/46173131533) passed. Squash commit `fa5b4189f036268c84e5e044335fd910273bbf28` used `[skip ci]`. The root `CLAUDE.md` is absent from main. The GitHub Actions query for that exact SHA returned zero runs.
 - 2026-11-28 18:13 — Astra (thr_gak4eua62t): Independent result review confirmed both merges, the production health report, and zero Actions runs for the documentation merge.
 - 2026-11-28 18:13 — Remaining (thr_upabmzhydd): Publish this worklog entry to main.
+
+## 2026-12-24
+
+- 2026-12-24 19:07 — Claude Opus 5.6 (thr_9p8wkyguuv): Recorded Женя's request to study a member's agent example in [#582](https://github.com/Jekudy/vibeshkoder/issues/582).
+- 2026-12-24 19:07 — Claude Opus 5.6 (thr_9p8wkyguuv): Found the source message in the community chat and read the linked page in full. It is the author's own account of a personal agent, not a community bot, and has no code. Compared it with Shkoder at `383ba14` and posted a summary with 3 options in [#582](https://github.com/Jekudy/vibeshkoder/issues/582). The private breakdown is in the thread storage. No code changed. Option 1 (a personal agent outside this repo, read-only first) is proposed, not decided.
+- 2026-12-24 19:07 — Remaining (thr_9p8wkyguuv): Женя picks an option in [#582](https://github.com/Jekudy/vibeshkoder/issues/582). This worklog commit stays local, because a merge to `main` starts a production deployment.
+
+## 2026-12-25
+
+- 2026-12-25 14:36 — Женя decided (thr_9p8wkyguuv): the agent example is for a personal agent, not for Shkoder. [#582](https://github.com/Jekudy/vibeshkoder/issues/582) is closed as not planned. No Shkoder code changes. Remaining: none.
+
+## 2026-12-31
+
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Measured semantic Q&A for [#404](https://github.com/Jekudy/vibeshkoder/issues/404) in production with all `memory.qa.*` flags off. Release `383ba14`, no Telegram messages, no code or flag changes. Private evidence is in the thread storage, folder `probe`.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Answer time. 20 questions ran one at a time through `_run_case` of `scripts/run_semantic_qa_eval.py` while the host had no idle CPU. Full answer: median 2.6 s, p95 4.1 s, maximum 7.6 s. All 20 are under the agreed 15 s. Retrieval alone: median 1.6 s, p95 2.6 s, so the 2 s target of #404 is still missed. Cost from the ledger: $0.0071 for 20 questions, about $0.35 per 1,000.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Answer quality, read without independent labels. 13 questions got an answer, 6 got "insufficient evidence", 1 failed because the model returned no citations. Many of the 13 only say that the chat has no direct answer. The question about bans on a VPS retrieved 1 of the 3 known source messages. One answer also showed the service text `INSUFFICIENT_EVIDENCE`.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Reindexing. It is off now, because the 15-minute job runs only when the semantic flag is on. Index run 6 checked all 11,252 units in 7 min 36 s with 147 CPU seconds (97 in PostgreSQL, 50 in Python). At one pass per 15 minutes this is about 4% of the 4 CPUs. bb page response during the pass: median 0.09 s, p95 1.0 s. The 28-second sample before it had a median of 0.39 s, so it shows no slowdown but is a weak baseline. The pass skipped messages newer than the index and made no embedding calls. The index content is still from 2026-12-15.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Half of the pass is one query. `_ELIGIBLE_MESSAGES_SQL` scans the rest of the chat again for each batch of 64. One batch took 4,273 ms; the same query limited to a window of 128 message version IDs took 1.3 ms. Proposed, not decided: read messages in ID windows.
+- 2026-12-31 09:53 — Claude Opus 5.6 (thr_bzqjnkbuxx): Proposed, not decided: speed, load and price allow enabling. Answer quality still needs the three agreed Telegram tests first.
+- 2026-12-31 10:04 — Claude Opus 5.6 (thr_bzqjnkbuxx): [PR #583](https://github.com/Jekudy/vibeshkoder/pull/583) with these entries is blocked. The required Trivy check fails on `ws` 8.23.0 (CVE-2026-162250 to CVE-2026-162253, fixed in 8.23.4), which `main` already contains. The dependency was not changed, because that needs a production release.
+- 2026-12-31 10:04 — Remaining (thr_bzqjnkbuxx): update `ws` with a normal release, then merge PR #583 with `[skip ci]`. Женя decides whether to send the three test messages and then enable semantic Q&A for everyone.
